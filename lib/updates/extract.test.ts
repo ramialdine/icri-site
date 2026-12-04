@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
 
 import { parseFlyerRow } from "@/lib/prayer-schedule";
+import { december2026Printed } from "@/lib/prayer-schedule/fixtures/december-2026";
 import { september2026 } from "@/lib/prayer-schedule/fixtures/september-2026";
 
 import { EXTRACTION_MODEL, extractUpdate, toDraftInput, type Extraction } from "./extract";
@@ -34,20 +35,68 @@ describe("toDraftInput", () => {
     }
     expect(result.draft.month).toBe("2026-09");
     expect(result.draft.warnings).toEqual([]);
+    expect(result.draft.copiedDays).toEqual([]);
     expect(result.draft.days).toHaveLength(30);
     for (const day of result.draft.days) {
       expect(day).toEqual({ day: day.day, ...parseFlyerRow(september2026[day.day]) });
     }
   });
 
-  it("rejects a timetable with missing days", () => {
+  it("fills a 30-row December flyer's missing Dec 31 from Dec 30", () => {
     const extraction = septemberExtraction();
-    extraction.monthlySchedule!.rows.pop();
+    extraction.monthlySchedule = {
+      month: "2026-12",
+      rows: Array.from({ length: 30 }, (_, index) => ({
+        day: index + 1,
+        times: december2026Printed[index + 1].split(" "),
+      })),
+    };
 
-    expect(toDraftInput(extraction)).toEqual({
+    const result = toDraftInput(extraction);
+    if (!result.ok || result.draft.kind !== "monthly_schedule") {
+      throw new Error("expected a timetable draft");
+    }
+    expect(result.draft.days).toHaveLength(31);
+    expect(result.draft.copiedDays).toEqual([31]);
+    expect(result.draft.days[30]).toEqual({ ...result.draft.days[29], day: 31 });
+    expect(result.draft.warnings).toEqual([]);
+  });
+
+  it("copies a day missing mid-month from the day before", () => {
+    const extraction = septemberExtraction();
+    extraction.monthlySchedule!.rows.splice(13, 1); // flyer skips day 14
+
+    const result = toDraftInput(extraction);
+    if (!result.ok || result.draft.kind !== "monthly_schedule") {
+      throw new Error("expected a timetable draft");
+    }
+    expect(result.draft.days.map((day) => day.day)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+    expect(result.draft.copiedDays).toEqual([14]);
+    expect(result.draft.days[13]).toEqual({ ...result.draft.days[12], day: 14 });
+    expect(result.draft.days[14]).toEqual({ day: 15, ...parseFlyerRow(september2026[15]) });
+  });
+
+  it("rejects a timetable that has no day 1 to copy from", () => {
+    const extraction = septemberExtraction();
+    extraction.monthlySchedule!.rows.shift();
+
+    const result = toDraftInput(extraction);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toMatch(/^Day 1 is missing/);
+  });
+
+  it("rejects more rows than the month has days, and out-of-order day labels", () => {
+    const tooMany = septemberExtraction();
+    tooMany.monthlySchedule!.rows.push({ day: 31, times: september2026[1].split(" ") });
+    expect(toDraftInput(tooMany)).toEqual({
       ok: false,
-      reason: "The timetable has 29 rows but 2026-09 has 30 days.",
+      reason: "The timetable has 31 rows but 2026-09 has only 30 days.",
     });
+
+    const swapped = septemberExtraction();
+    swapped.monthlySchedule!.rows[5].day = 3;
+    const result = toDraftInput(swapped);
+    expect(!result.ok && result.reason).toMatch(/^A row is labelled day 3/);
   });
 
   it("rejects a timetable with an unreadable time", () => {

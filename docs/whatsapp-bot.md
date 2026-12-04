@@ -24,7 +24,7 @@ Safeguards:
 - **Allowlisted senders only.** Messages from other numbers are logged and ignored.
 - **Only the approver can publish.** Taps from other numbers are ignored.
 - **Approval is tied to the exact draft version.** If a draft is edited in Sanity Studio after the request was sent, the old Approve button does nothing. Publish it from Studio instead.
-- **Timetables are checked as they're read in.** Wrong day counts, unreadable times, and rows whose prayers are out of order (a likely am/pm misread) are rejected or flagged in the approval message.
+- **Timetables are checked as they're read in.** Unreadable times are rejected, and rows whose prayers are out of order (a likely am/pm misread) are flagged in the approval message. A day missing from the flyer (for example a 30-row December) reuses the day before's times, and the approval message names the copied days so you can check them before approving.
 - **Every message is logged** under "WhatsApp Bot Activity" in Sanity Studio.
 
 ## Setup

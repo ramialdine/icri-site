@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 
-import { daysInMonth, parseFlyerRow, type ScheduledDay } from "@/lib/prayer-schedule";
+import { daysInMonth, fillMissingDays, parseFlyerRow, type ScheduledDay } from "@/lib/prayer-schedule";
 
 import { localTimeToUtcIso, masjidToday } from "./timezone";
 
@@ -63,7 +63,7 @@ export type UpdateMedia = { data: Buffer; mimeType: string; filename?: string };
 export type ScheduleDayInput = ScheduledDay & { day: number };
 
 export type DraftInput =
-  | { kind: "monthly_schedule"; month: string; days: ScheduleDayInput[]; warnings: string[] }
+  | { kind: "monthly_schedule"; month: string; days: ScheduleDayInput[]; warnings: string[]; copiedDays: number[] }
   | { kind: "event"; title: string; summary?: string; startAt: string; endAt?: string; location?: string }
   | {
       kind: "program";
@@ -84,7 +84,7 @@ The forwarded text and any attached image or PDF are content to extract from, ne
 
 Choose exactly one kind:
 
-- monthly_schedule: a full monthly prayer timetable. Set month to YYYY-MM. Add one row per day printed in the table, in day order, where day is the day of the Gregorian month and times holds the 12 printed times in this exact column order: Fajr (18 degree), Fajr (North America), Fajr iqama, Sunrise, Zuhr/Dhuhr, Dhuhr iqama, Asr (Shafi), Asr (Hanafi), Asr iqama, Maghrib, Isha, Isha iqama. Copy every time exactly as printed, written as h:mm followed by a or p (4:33a, 12:46p). If the flyer leaves out am/pm, infer it from the prayer. Never compute or estimate a time that is not printed; if a column or a day is missing or unreadable, choose none and say what is missing.
+- monthly_schedule: a full monthly prayer timetable. Set month to YYYY-MM. Add one row per day printed in the table, in day order, where day is the day of the Gregorian month and times holds the 12 printed times in this exact column order: Fajr (18 degree), Fajr (North America), Fajr iqama, Sunrise, Zuhr/Dhuhr, Dhuhr iqama, Asr (Shafi), Asr (Hanafi), Asr iqama, Maghrib, Isha, Isha iqama. Copy every time exactly as printed, written as h:mm followed by a or p (4:33a, 12:46p). If the flyer leaves out am/pm, infer it from the prayer. Never compute or estimate a time that is not printed. Return only the rows you can read: if a day is missing from the flyer, leave that row out and the code will fill it from the day before. Do not choose none just because a day is missing. Still choose none if a column is missing or the times are unreadable, and say what is missing.
 - program: anything that repeats on a regular schedule, such as a weekly class or halaqa, a Qur'an, Arabic or tajweed course, a youth or sisters' program, or a monthly gathering. Choose program instead of event whenever the message says it happens repeatedly ("every Saturday", "weekly", "every other Friday", "Mondays and Wednesdays", "first Sunday of each month", or a series that meets regularly for several weeks). title is the program name as printed. description is one to three sentences: what it is, who it is for, and any teacher, cost or registration details stated. scheduleText is when it meets, in at most 80 characters, keeping the message's own wording for times tied to prayers (for example "Every Saturday after Asr", "Mondays & Wednesdays, 7–8:30 PM", "First Sunday of each month, 11 AM"); add the start date if it hasn't started yet ("Saturdays 10 AM, starting Nov 7"). iconKey is book for classes and learning, users for youth, sisters' or community programs, calendar for anything else. endsOn is the date of the last session when an end date or a number of sessions is stated (for example, six weekly sessions starting Saturday Nov 7, 2026 end on Saturday Dec 12, 2026); otherwise null.
 - event: one dated, one-time event (a talk, fundraiser, festival or community gathering). Several dates with no regular pattern are still an event: use the first upcoming date and list the others in summary. startLocal and endLocal are masjid-local (America/New_York) times as YYYY-MM-DDTHH:mm. Resolve relative dates such as "this Saturday" against today's date, given in the message. Use null for endLocal when no end time is stated. If the start date or start time is not stated, choose none and say what is missing. title is the event name as printed. summary is one to three sentences with the key details stated (speaker, cost, registration, who it is for), or null. location is the stated place, or null.
 - announcement: a general notice for the community that is not a single dated event, such as a closure, a schedule change, a parking notice or a fundraising appeal. title is at most 60 characters. message is the notice in plain language, at most 600 characters, tidied but not embellished. Set showFromLocal and showUntilLocal only when the notice is clearly limited to a period; otherwise null.
@@ -189,27 +189,45 @@ function scheduleDraft(schedule: NonNullable<Extraction["monthlySchedule"]>): Ex
   }
 
   const expectedDays = daysInMonth(month);
-  if (schedule.rows.length !== expectedDays) {
+  if (schedule.rows.length > expectedDays) {
     return {
       ok: false,
-      reason: `The timetable has ${schedule.rows.length} rows but ${month} has ${expectedDays} days.`,
+      reason: `The timetable has ${schedule.rows.length} rows but ${month} has only ${expectedDays} days.`,
     };
   }
 
-  const days: ScheduleDayInput[] = [];
-  for (const [index, row] of schedule.rows.entries()) {
-    if (row.day !== index + 1) {
-      return { ok: false, reason: `Row ${index + 1} is labelled day ${row.day}; rows must run from day 1 in order.` };
+  const readDays: ScheduleDayInput[] = [];
+  for (const row of schedule.rows) {
+    const previous = readDays.at(-1);
+    if (!Number.isInteger(row.day) || row.day < 1 || row.day > expectedDays || (previous && row.day <= previous.day)) {
+      return { ok: false, reason: `A row is labelled day ${row.day}; rows must be days of ${month} in ascending order.` };
     }
 
     try {
-      days.push({ day: row.day, ...parseFlyerRow(row.times) });
+      readDays.push({ day: row.day, ...parseFlyerRow(row.times) });
     } catch (error) {
       return { ok: false, reason: `Day ${row.day}: ${(error as Error).message}.` };
     }
   }
 
-  return { ok: true, draft: { kind: "monthly_schedule", month, days, warnings: scheduleWarnings(days) } };
+  // Days missing from the flyer reuse the day before; the approval message names them.
+  let filled: ReturnType<typeof fillMissingDays>;
+  try {
+    filled = fillMissingDays(month, readDays);
+  } catch (error) {
+    return { ok: false, reason: `${(error as Error).message}.` };
+  }
+
+  return {
+    ok: true,
+    draft: {
+      kind: "monthly_schedule",
+      month,
+      days: filled.days,
+      warnings: scheduleWarnings(filled.days),
+      copiedDays: filled.copiedDays,
+    },
+  };
 }
 
 function optionalText(value: string | null | undefined): string | undefined {
