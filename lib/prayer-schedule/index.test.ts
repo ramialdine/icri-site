@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daysInMonth, flyerTimeTo24, parseFlyerRow } from ".";
+import { daysInMonth, fillMissingDays, flyerTimeTo24, parseFlyerRow } from ".";
 import { september2026 } from "./fixtures/september-2026";
 
 describe("flyerTimeTo24", () => {
@@ -53,5 +53,32 @@ describe("daysInMonth", () => {
     expect(daysInMonth("2026-09")).toBe(30);
     expect(daysInMonth("2026-10")).toBe(31);
     expect(daysInMonth("2028-02")).toBe(29);
+  });
+});
+
+describe("fillMissingDays", () => {
+  const day = (n: number, fajr18: string) => ({ day: n, ...parseFlyerRow(`${fajr18} 4:51a 5:15a 6:10a 12:46p 1:00p 4:28p 5:25p 5:45p 7:21p 8:42p 9:00p`) });
+
+  it("copies a missing trailing day from the day before and reports it", () => {
+    const given = Array.from({ length: 30 }, (_, i) => day(i + 1, `4:${String(10 + i).padStart(2, "0")}a`));
+    const { days, copiedDays } = fillMissingDays("2026-12", given);
+
+    expect(days).toHaveLength(31);
+    expect(copiedDays).toEqual([31]);
+    expect(days[30]).toEqual({ ...given[29], day: 31 });
+  });
+
+  it("chains copies across consecutive gaps and leaves complete months alone", () => {
+    const { days, copiedDays } = fillMissingDays("2026-02", [day(1, "5:00a"), day(2, "5:01a"), day(5, "5:04a")]);
+    expect(copiedDays).toEqual([3, 4, ...Array.from({ length: 23 }, (_, i) => i + 6)]);
+    expect(days[3]).toEqual({ ...day(2, "5:01a"), day: 4 });
+    expect(days[27]).toEqual({ ...day(5, "5:04a"), day: 28 });
+
+    const full = Array.from({ length: 28 }, (_, i) => day(i + 1, "5:00a"));
+    expect(fillMissingDays("2026-02", full)).toEqual({ days: full, copiedDays: [] });
+  });
+
+  it("throws when day 1 is missing", () => {
+    expect(() => fillMissingDays("2026-12", [day(2, "5:00a")])).toThrow(/Day 1 is missing/);
   });
 });

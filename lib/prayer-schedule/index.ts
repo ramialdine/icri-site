@@ -49,3 +49,34 @@ export function daysInMonth(month: string): number {
   const [year, monthNumber] = month.split("-").map(Number);
   return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
 }
+
+/**
+ * Fills every day of the month missing from `days` with the day before's times
+ * (so a flyer that stops at the 30th gives the 31st the 30th's times). `days`
+ * must be in ascending day order. Returns the full month and which days were copied.
+ * Day 1 can't be copied from anything, so it must be present.
+ */
+export function fillMissingDays(
+  month: string,
+  days: (ScheduledDay & { day: number })[]
+): { days: (ScheduledDay & { day: number })[]; copiedDays: number[] } {
+  const byDay = new Map(days.map((entry) => [entry.day, entry]));
+  if (!byDay.has(1)) {
+    throw new Error("Day 1 is missing, so there is no earlier day to copy times from");
+  }
+
+  const filled: (ScheduledDay & { day: number })[] = [];
+  const copiedDays: number[] = [];
+
+  for (let day = 1; day <= daysInMonth(month); day++) {
+    const entry = byDay.get(day);
+    if (entry) {
+      filled.push(entry);
+    } else {
+      filled.push({ ...filled[day - 2], day });
+      copiedDays.push(day);
+    }
+  }
+
+  return { days: filled, copiedDays };
+}

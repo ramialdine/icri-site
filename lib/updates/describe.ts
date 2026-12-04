@@ -19,6 +19,12 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
+/** "day 31" or "days 14 and 31" or "days 3, 14 and 31". */
+function formatDays(days: number[]): string {
+  if (days.length === 1) return `day ${days[0]}`;
+  return `days ${days.slice(0, -1).join(", ")} and ${days.at(-1)}`;
+}
+
 /** A short, plain-text summary of a draft for the WhatsApp approval message. */
 export function describeDraft(draft: DraftInput): string {
   switch (draft.kind) {
@@ -35,7 +41,10 @@ export function describeDraft(draft: DraftInput): string {
       const warnings = draft.warnings.length
         ? ` Check these rows: ${draft.warnings.slice(0, 3).join("; ")}${draft.warnings.length > 3 ? ` and ${draft.warnings.length - 3} more` : ""}.`
         : "";
-      return `${monthName} prayer timetable, ${draft.days.length} days. ${sample}${warnings} Compare every row with the flyer on the preview page before approving.`;
+      const copied = draft.copiedDays.length
+        ? ` Not on the flyer, so these days reuse the day before's times: ${formatDays(draft.copiedDays)}.`
+        : "";
+      return `${monthName} prayer timetable, ${draft.days.length} days. ${sample}${copied}${warnings} Compare every row with the flyer on the preview page before approving.`;
     }
     case "event": {
       const when = formatDateTime(draft.startAt, DATE_TIME);
