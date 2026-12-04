@@ -542,10 +542,10 @@ export default function Page() {
             </p>
           </div>
           <Button asChild className="h-16 rounded-2xl bg-emerald-600 px-9 text-lg font-semibold shadow-lg shadow-emerald-900/25 hover:bg-emerald-700 sm:h-20 sm:px-12 sm:text-2xl">
-            <a href="#prayers">View Prayer Schedule</a>
+            <a href="#prayers" data-track="hero_prayer_schedule">View Prayer Schedule</a>
           </Button>
           <Button asChild variant="outline" className="h-16 rounded-2xl border-2 border-emerald-100/90 bg-white px-9 text-lg font-semibold text-emerald-900 shadow-lg shadow-emerald-950/20 hover:bg-emerald-50 dark:border-emerald-200 dark:bg-white dark:text-emerald-900 dark:hover:bg-emerald-50 sm:h-20 sm:px-12 sm:text-2xl">
-            <Link href="/donate">Donate to the Masjid</Link>
+            <Link href="/donate" data-track="hero_donate">Donate to the Masjid</Link>
           </Button>
         </motion.div>
       </section>
@@ -695,7 +695,7 @@ export default function Page() {
                     </div>
                   </div>
                   <Button asChild className="mt-5 w-full rounded-2xl bg-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-700 dark:text-white dark:hover:bg-emerald-800 sm:w-auto">
-                    <Link href="/donate">Donate Now</Link>
+                    <Link href="/donate" data-track="donate_now">Donate Now</Link>
                   </Button>
                 </div>
               </div>
@@ -752,6 +752,7 @@ export default function Page() {
 
                 <Link
                   href="/announcements"
+                  data-track="view_all_announcements"
                   className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
                 >
                   View all announcements <ChevronRight className="h-4 w-4" />
@@ -772,6 +773,7 @@ export default function Page() {
                   </div>
                   <Link
                     href="/events"
+                    data-track="view_all_events"
                     className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
                   >
                     View all events <ChevronRight className="h-4 w-4" />
@@ -782,6 +784,7 @@ export default function Page() {
                   {events.map((event) => (
                     <Link
                       href="/events"
+                      data-track="event_card"
                       key={event.title}
                       className={`rounded-3xl border border-stone-200 p-4 transition hover:border-emerald-200 hover:bg-emerald-50/50 dark:border-stone-800 dark:hover:border-emerald-900 dark:hover:bg-emerald-950/20 ${
                         event.isPast ? "opacity-60 grayscale hover:opacity-80" : ""
@@ -866,7 +869,7 @@ export default function Page() {
                   <p className="mt-3 leading-7 text-stone-600">
                     {program.text}
                   </p>
-                  <Link href="/programs" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800">
+                  <Link href="/programs" data-track="program_learn_more" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800">
                     Learn more <ChevronRight className="h-4 w-4" />
                   </Link>
                 </CardContent>
@@ -948,7 +951,7 @@ export default function Page() {
             </div>
             <div className="border-t border-stone-200 bg-white px-6 py-4 text-sm text-stone-600">
               <p className="font-semibold">Visit Us</p>
-              <p>39 Haskins St, Providence, RI 02903 — <a href="https://www.google.com/maps/search/?api=1&query=39+Haskins+St,+Providence,+RI+02903" className="text-emerald-700 underline">Open in Google Maps</a></p>
+              <p>39 Haskins St, Providence, RI 02903 — <a href="https://www.google.com/maps/search/?api=1&query=39+Haskins+St,+Providence,+RI+02903" data-track="open_maps" className="text-emerald-700 underline">Open in Google Maps</a></p>
             </div>
           </CardContent>
         </Card>
